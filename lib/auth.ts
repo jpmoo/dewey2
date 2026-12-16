@@ -60,6 +60,33 @@ if (googleEnabled) {
   );
 }
 
+/**
+ * Dewey's own auth cookies. NextAuth's default names (next-auth.session-token
+ * etc., path "/") collide with any other NextAuth app on the same domain (e.g.
+ * another app beside /dewey): signing in to one overwrites the other's session,
+ * which then can't be read, so that app sees you as signed out. Dewey-specific
+ * names, scoped to the base path, keep the two apart.
+ */
+function deweyCookies(): NextAuthOptions["cookies"] {
+  const secure = (process.env.NEXTAUTH_URL ?? "").startsWith("https://");
+  const prefix = secure ? "__Secure-" : "";
+  const options = {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    path: (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/$/, "") || "/",
+    secure,
+  };
+  const short = { ...options, maxAge: 60 * 15 };
+  return {
+    sessionToken: { name: `${prefix}dewey.session-token`, options },
+    callbackUrl: { name: `${prefix}dewey.callback-url`, options },
+    csrfToken: { name: `${prefix}dewey.csrf-token`, options },
+    pkceCodeVerifier: { name: `${prefix}dewey.pkce.code_verifier`, options: short },
+    state: { name: `${prefix}dewey.state`, options: short },
+    nonce: { name: `${prefix}dewey.nonce`, options },
+  };
+}
+
 /** A refused sign-in: send them back to the login form with a specific error code. */
 function loginError(code: string): string {
   return `${pathWithBase("/login")}?error=${code}`;
@@ -262,6 +289,7 @@ export const authOptions: NextAuthOptions = {
     strategy: "jwt",
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
+  cookies: deweyCookies(),
   secret: process.env.NEXTAUTH_SECRET,
   debug: process.env.NODE_ENV === "development",
 };
